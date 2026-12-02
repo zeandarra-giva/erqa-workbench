@@ -1,5 +1,5 @@
 import type { CaseRecord } from "./types";
-import { assess, RULE_BY_ID } from "./rules";
+import { assess, RULE_BY_ID, type RuleConfig } from "./rules";
 import { daysBetween, daysLeft, DEMO_TODAY } from "./dates";
 import { reviewerFails12m } from "./routing";
 
@@ -117,11 +117,11 @@ export function computeInsights(cases: CaseRecord[]) {
 }
 
 /** Compare engine suggestion vs. historical analyst decisions (synthetic history). */
-export function backtest(cases: CaseRecord[], allow?: string[]) {
+export function backtest(cases: CaseRecord[], allow?: string[], config?: RuleConfig) {
   const hist = cases.filter((c) => c.historicalChallenge !== undefined);
   let tp = 0, fp = 0, fn = 0, tn = 0, review = 0;
   hist.forEach((c) => {
-    const v = assess(c, allow).verdict;
+    const v = assess(c, allow, config).verdict;
     if (v === "review") review++;
     const predicted = v === "hard_stop";
     if (predicted && c.historicalChallenge) tp++;

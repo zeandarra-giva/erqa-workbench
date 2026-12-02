@@ -14,7 +14,7 @@
 
   function ensureState(c) {
     if (ui.id === c.id) return;
-    var a = Rules.assess(c, Store.get().acronyms);
+    var a = Rules.assess(c, Store.get().acronyms, Store.get().ruleConfig);
     ui = {
       id: c.id,
       revising: false,
@@ -46,7 +46,7 @@
     if (c.stage === "to_assess") {
       out +=
         '<div><div class="label-sm">Rules to cite in the challenge</div><div class="row wrap gap-1">' +
-        Rules.RULES.filter(function (r) { return r.category === "hard_stop"; }).map(function (r) {
+        Rules.RULES.filter(function (r) { var cfg = Store.get().ruleConfig; return cfg.off.indexOf(r.id) === -1 && Rules.categoryOf(r.id, cfg) === "hard_stop"; }).map(function (r) {
           var on = ui.rules.indexOf(r.id) !== -1;
           return '<button class="rule-toggle' + (on ? " on" : "") + '" title="' + esc(r.condition) + '" data-action="case:rule" data-rule="' + r.id + '">' + r.id + " " + esc(r.title) + "</button>";
         }).join("") + "</div></div>" +
@@ -95,7 +95,7 @@
     if (!c) return '<div class="narrow pt-10">' + UI.empty("Case not found", "No case with id " + id + ".") + "</div>";
     ensureState(c);
 
-    var a = Rules.assess(c, s.acronyms);
+    var a = Rules.assess(c, s.acronyms, s.ruleConfig);
     var sla = Insights.slaOf(c);
     var routing = Routing.routeFail(c, s.cases);
     var emails = s.emails.filter(function (e) { return e.caseId === c.id; });
@@ -130,7 +130,7 @@
 
     var revision = "";
     if (c.stage === "challenged" || c.stage === "escalated") {
-      var draftA = Rules.assess(Object.assign({}, c, ui.draft), s.acronyms);
+      var draftA = Rules.assess(Object.assign({}, c, ui.draft), s.acronyms, s.ruleConfig);
       revision =
         '<div class="card">' + UI.cardHead("Revised justification", "Paste what the reviewer re-entered in EERS. The pre-screen re-runs instantly.",
           button({ variant: "ghost", icon: "pencil", label: ui.revising ? "Hide" : "Capture revision", action: "case:toggle-revise" })) +

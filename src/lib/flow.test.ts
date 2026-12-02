@@ -18,3 +18,20 @@ describe("challenge → outbox → board flow", () => {
     expect(slaOf(c).state).toBe("on_track");
   });
 });
+
+describe("rule changes", () => {
+  it("are applied, logged and can be reset", () => {
+    let s = initial();
+    s = reducer(s, { type: "setRule", id: "R2", category: "negotiable" });
+    s = reducer(s, { type: "setRule", id: "R6", enabled: false });
+    s = reducer(s, { type: "setList", key: "acronyms", items: [...s.acronyms, "VCG"] });
+    expect(s.ruleConfig.category.R2).toBe("negotiable");
+    expect(s.ruleConfig.off).toContain("R6");
+    expect(s.ruleLog.map((l) => l.change)).toEqual(["Added “VCG”", "Switched off", "Category: Hard stop → Negotiable"]);
+    s = reducer(s, { type: "resetRules" });
+    expect(s.ruleConfig.off).toEqual([]);
+    expect(s.ruleConfig.category).toEqual({});
+    expect(s.acronyms).not.toContain("VCG");
+    expect(s.ruleLog[0].change).toBe("Reset to the original ruleset");
+  });
+});

@@ -84,9 +84,61 @@ const GENERIC_BP = ["bau", "business as usual", "daily responsibilities", "daily
 
 const NON_EXPLANATIONS = ["small team", "only person who has it", "only person with", "everyone needs access", "everyone needs it", "everyone should have", "all team members need", "required for role", "needed for role"];
 
-const PEER_SIGNALS = /\b(peer|peers|colleague|colleagues|direct reports?|other (team )?members|others in|no other|0 peers|zero peers|only one (on|in) (the|my) team|backup|back-up|covers?|coverage|out of office|ooo|leave|region|regional|specialist|speciali[sz]ed|speciali[sz]ation|dedicated|segregation|maker|checker|least privilege|assigned to support|unlike)\b/i;
+const PEER_WORDS = ["peer", "peers", "colleague", "colleagues", "direct report", "direct reports", "other members", "other team members", "others in", "no other", "0 peers", "zero peers", "only one on the team", "only one in the team", "only one on my team", "only one in my team", "backup", "back-up", "cover", "covers", "coverage", "out of office", "ooo", "leave", "region", "regional", "specialist", "specialized", "specialised", "specialization", "specialisation", "dedicated", "segregation", "maker", "checker", "least privilege", "assigned to support", "unlike"];
 
 const GENERIC_ROLES = ["contractor", "analyst", "employee", "staff", "consultant", "associate", "user", "fte", "worker", "team member", "support"];
+
+// ---------- editable settings ----------
+export type ListKey = "acronyms" | "genericProcess" | "peerWords" | "genericRoles";
+
+export interface RuleConfig {
+  off: string[]; // rules switched off
+  category: Record<string, RuleCategory>; // category overrides
+  lists: { genericProcess: string[]; peerWords: string[]; genericRoles: string[] };
+}
+
+export const DEFAULT_RULE_CONFIG: RuleConfig = {
+  off: [],
+  category: {},
+  lists: { genericProcess: GENERIC_BP, peerWords: PEER_WORDS, genericRoles: GENERIC_ROLES },
+};
+
+export const WORD_LISTS: { key: ListKey; title: string; sub: string; rules: string[]; placeholder: string }[] = [
+  { key: "acronyms", title: "Standard acronyms", sub: "Policy B: accepted in Role without explanation.", rules: ["R5", "R9", "R11"], placeholder: "Add acronym, e.g. VCG" },
+  { key: "genericProcess", title: "Generic filler", sub: "A Business Process made only of these phrases is too vague.", rules: ["R2"], placeholder: "Add phrase, e.g. as per role" },
+  { key: "peerWords", title: "Peer words", sub: "Words that show Low Commonality compares the worker with peers.", rules: ["R3", "R8"], placeholder: "Add word, e.g. rotation" },
+  { key: "genericRoles", title: "Generic titles", sub: "Broad job titles that need strong context to pass.", rules: ["R10"], placeholder: "Add title, e.g. specialist" },
+];
+
+export const DEFAULT_LISTS: Record<ListKey, string[]> = { acronyms: DEFAULT_ACRONYMS, ...DEFAULT_RULE_CONFIG.lists };
+
+export function normalizeConfig(c?: Partial<RuleConfig>): RuleConfig {
+  return { off: c?.off ?? [], category: c?.category ?? {}, lists: { ...DEFAULT_RULE_CONFIG.lists, ...(c?.lists ?? {}) } };
+}
+
+export function cleanListItem(key: ListKey, v: string) {
+  return key === "acronyms" ? v.trim().toUpperCase() : norm(v);
+}
+
+export function categoryOf(id: string, cfg: RuleConfig = DEFAULT_RULE_CONFIG): RuleCategory {
+  return cfg.category[id] ?? RULE_BY_ID[id].category;
+}
+
+export function isEdited(id: string, cfg: RuleConfig) {
+  return cfg.off.includes(id) || (!!cfg.category[id] && cfg.category[id] !== RULE_BY_ID[id].category);
+}
+
+const peerCache = new Map<string, RegExp>();
+function peerRegex(words: string[]): RegExp {
+  const key = words.join("|");
+  let re = peerCache.get(key);
+  if (!re) {
+    const parts = words.map((w) => w.trim()).filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    re = parts.length ? new RegExp(`\\b(${parts.join("|")})\\b`, "i") : /(?!)/;
+    peerCache.set(key, re);
+  }
+  return re;
+}
 
 export function looksNonEnglish(text: string): { nonEnglish: boolean; sample: string } {
   const t = tokens(text);
@@ -131,8 +183,11 @@ function quote(s: string, max = 70) {
 }
 
 // ---------- the assessment ----------
-export function assess(input: JustificationInput, acronymAllowlist: string[] = DEFAULT_ACRONYMS): Assessment {
+export function assess(input: JustificationInput, acronymAllowlist: string[] = DEFAULT_ACRONYMS, config: RuleConfig = DEFAULT_RULE_CONFIG): Assessment {
   const f: Finding[] = [];
+  const genericBp = config.lists.genericProcess.map(norm).filter(Boolean);
+  const PEER_SIGNALS = peerRegex(config.lists.peerWords);
+  const genericRoles = config.lists.genericRoles.map(norm);
   const { justRole: role = "", justProcess: bp = "", justComm: lc = "" } = input;
   const allow = new Set(acronymAllowlist.map((a) => a.toUpperCase()));
 
@@ -145,10 +200,13 @@ export function assess(input: JustificationInput, acronymAllowlist: string[] = D
   // Step 1 – business process
   const bpNorm = norm(bp);
   const bpMeaning = meaningfulWords(bp);
-  const genericHit = GENERIC_BP.find((g) => bpNorm.includes(g));
+  const padded = ` ${bpNorm} `;
+  const genericHit = genericBp.find((g) => padded.includes(` ${g} `));
+  // words left once the generic filler phrases are taken out
+  const residual = genericHit ? meaningfulWords(genericBp.reduce((t, g) => t.split(` ${g} `).join(" "), padded)) : bpMeaning;
   if (!bpNorm) {
     f.push({ rule: "R2", step: 1, field: "Business Process", category: "hard_stop", confidence: "high", evidence: "Business Process is blank." });
-  } else if (bpMeaning.length < 3) {
+  } else if (residual.length < 3) {
     f.push({ rule: "R2", step: 1, field: "Business Process", category: "hard_stop", confidence: genericHit ? "high" : "medium", evidence: `${quote(bp)} contains only generic filler${genericHit ? ` ("${genericHit}")` : ""}; no concrete activity described.` });
   } else if (!lang.nonEnglish) {
     f.push({ rule: "R7", step: 1, field: "Business Process", category: "acceptable", confidence: "medium", evidence: `Describes specific activity (${bpMeaning.slice(0, 4).join(", ")}…).` });
@@ -204,17 +262,20 @@ export function assess(input: JustificationInput, acronymAllowlist: string[] = D
     } else {
       f.push({ rule: "R5", step: 4, field: "Role", category: "hard_stop", confidence: "medium", evidence: `Role ${quote(roleTrim)} is an unexplained acronym (${unknownAcr.join(", ")}) with little context elsewhere.` });
     }
-  } else if (GENERIC_ROLES.includes(roleNorm)) {
+  } else if (genericRoles.includes(roleNorm)) {
     f.push({ rule: "R10", step: 4, field: "Role", category: "negotiable", confidence: "high", evidence: `Role ${quote(roleTrim)} is generic${contextStrong ? "; other fields give strong context" : ""}. Analyst discretion.` });
   } else {
     f.push({ rule: "R9", step: 4, field: "Role", category: "acceptable", confidence: "medium", evidence: `Role ${quote(roleTrim)} reads as a job function.` });
   }
 
-  const hardStops = f.filter((x) => x.category === "hard_stop");
-  const negotiables = f.filter((x) => x.category === "negotiable");
+  // apply the team's settings: switched-off rules never flag, categories can be changed
+  const off = new Set(config.off);
+  const out = f.filter((x) => !off.has(x.rule)).map((x) => (config.category[x.rule] ? { ...x, category: config.category[x.rule] } : x));
+  const hardStops = out.filter((x) => x.category === "hard_stop");
+  const negotiables = out.filter((x) => x.category === "negotiable");
   return {
     verdict: hardStops.length ? "hard_stop" : negotiables.length ? "review" : "clear",
-    findings: f.sort((a, b) => a.step - b.step),
+    findings: out.sort((a, b) => a.step - b.step),
     hardStops,
     negotiables,
   };

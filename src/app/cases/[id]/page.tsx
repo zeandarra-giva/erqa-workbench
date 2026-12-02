@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { ChevronRight, CheckCircle2, XCircle, AlertTriangle, Mail, PencilLine, ShieldCheck, Clock, Ban, ArrowUpRight, UserRound } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { assess, RULES, RULE_BY_ID, STEPS, type Finding } from "@/lib/rules";
+import { assess, categoryOf, RULES, RULE_BY_ID, STEPS, type Finding } from "@/lib/rules";
 import { routeFail, FAIL_REASON_LABEL } from "@/lib/routing";
 import { slaOf } from "@/lib/insights";
 import { fmtDate } from "@/lib/dates";
@@ -63,11 +63,11 @@ function CaseLoader() {
 function CaseView({ c }: { c: CaseRecord }) {
     const { state, dispatch } = useStore();
     const [revising, setRevising] = useState(false);
-    const a = useMemo(() => assess(c, state.acronyms), [c, state.acronyms]);
+    const a = useMemo(() => assess(c, state.acronyms, state.ruleConfig), [c, state.acronyms, state.ruleConfig]);
     const [rules, setRules] = useState<string[]>(Array.from(new Set(a.hardStops.map((h) => h.rule))));
     const [excl, setExcl] = useState<ExclusionType>(EXCLUSION_TYPES[0]);
     const [draft, setDraft] = useState({ justRole: c.justRole, justProcess: c.justProcess, justComm: c.justComm });
-    const draftA = useMemo(() => assess({ ...c, ...draft }, state.acronyms), [c, draft, state.acronyms]);
+    const draftA = useMemo(() => assess({ ...c, ...draft }, state.acronyms, state.ruleConfig), [c, draft, state.acronyms, state.ruleConfig]);
     const sla = slaOf(c);
     const routing = routeFail(c, state.cases);
     const caseEmails = state.emails.filter((e) => e.caseId === c.id);
@@ -199,7 +199,7 @@ function CaseView({ c }: { c: CaseRecord }) {
                     <div>
                       <div className="mb-1.5 text-[12px] font-medium text-muted">Rules to cite in the challenge</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {RULES.filter((r) => r.category === "hard_stop").map((r) => (
+                        {RULES.filter((r) => !state.ruleConfig.off.includes(r.id) && categoryOf(r.id, state.ruleConfig) === "hard_stop").map((r) => (
                           <button key={r.id} onClick={() => setRules(rules.includes(r.id) ? rules.filter((x) => x !== r.id) : [...rules, r.id])} className={cn("rounded-lg border px-2 py-1 text-[12px]", rules.includes(r.id) ? "border-bad bg-bad-soft text-bad" : "border-line text-muted hover:bg-subtle")} title={r.condition}>
                             {r.id} {r.title}
                           </button>

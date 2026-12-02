@@ -24,7 +24,7 @@ var Shell = (function () {
     var s = Store.get();
     var open = s.cases.filter(function (c) { return c.stage === "challenged" || c.stage === "escalated"; });
     var count = function (state) { return open.filter(function (c) { return Insights.slaOf(c).state === state; }).length; };
-    var hardStops = s.cases.filter(function (c) { return c.stage === "to_assess" && Rules.assess(c, s.acronyms).verdict === "hard_stop"; }).length;
+    var hardStops = s.cases.filter(function (c) { return c.stage === "to_assess" && Rules.assess(c, s.acronyms, s.ruleConfig).verdict === "hard_stop"; }).length;
 
     var main = [
       { href: "/", label: "Overview", icon: "layout-grid" },

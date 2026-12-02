@@ -23,7 +23,7 @@
     var q = ui.q.toLowerCase();
     return s.cases
       .filter(function (c) { return f.stage === "all" || c.stage === f.stage; })
-      .map(function (c) { return { c: c, a: Rules.assess(c, s.acronyms) }; })
+      .map(function (c) { return { c: c, a: Rules.assess(c, s.acronyms, s.ruleConfig) }; })
       .filter(function (x) { return f.verdict === "all" || x.a.verdict === f.verdict; })
       .filter(function (x) {
         var c = x.c;
@@ -38,7 +38,7 @@
     var s = Store.get();
     var v = s.cases
       .filter(function (c) { return f.stage === "all" || c.stage === f.stage; })
-      .map(function (c) { return Rules.assess(c, s.acronyms).verdict; });
+      .map(function (c) { return Rules.assess(c, s.acronyms, s.ruleConfig).verdict; });
     var n = function (k) { return v.filter(function (x) { return x === k; }).length; };
     return { all: v.length, hard_stop: n("hard_stop"), review: n("review"), clear: n("clear") };
   }

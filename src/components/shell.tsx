@@ -55,7 +55,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   const open = state.cases.filter((c) => c.stage === "challenged" || c.stage === "escalated");
   const overdue = open.filter((c) => slaOf(c).state === "overdue").length;
   const dueToday = open.filter((c) => slaOf(c).state === "due_today").length;
-  const hardStops = state.cases.filter((c) => c.stage === "to_assess" && assess(c, state.acronyms).verdict === "hard_stop").length;
+  const hardStops = state.cases.filter((c) => c.stage === "to_assess" && assess(c, state.acronyms, state.ruleConfig).verdict === "hard_stop").length;
 
   const main: NavItem[] = [
     { href: "/", label: "Overview", icon: LayoutGrid },

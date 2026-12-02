@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assess } from "./rules";
+import { assess, DEFAULT_ACRONYMS, DEFAULT_RULE_CONFIG, normalizeConfig, type RuleConfig } from "./rules";
 import { routeFail } from "./routing";
 import type { CaseRecord } from "./types";
 
@@ -110,5 +110,44 @@ describe("Phase 3 routing", () => {
     const c = base("c", "2026-11-20", "insufficient");
     const all = [base("a", "2025-06-01", "insufficient"), base("b", "2025-08-01", "insufficient"), c];
     expect(routeFail(c, all)).toMatchObject({ training: true, hr: false, fails12m: 1 });
+  });
+});
+
+describe("rule settings", () => {
+  const vague = { justRole: "DBA", justProcess: "Needed for daily work", justComm: "Backup for the regional DBA team when peers are on leave" };
+  const cfg = (c: Partial<RuleConfig>) => normalizeConfig(c);
+
+  it("a switched-off rule never flags", () => {
+    expect(assess(vague).findings.some((f) => f.rule === "R2")).toBe(true);
+    const a = assess(vague, DEFAULT_ACRONYMS, cfg({ off: ["R2"] }));
+    expect(a.findings.some((f) => f.rule === "R2")).toBe(false);
+    expect(a.verdict).toBe("clear");
+  });
+
+  it("a category change changes the verdict", () => {
+    const a = assess(vague, DEFAULT_ACRONYMS, cfg({ category: { R2: "negotiable" } }));
+    expect(a.findings.find((f) => f.rule === "R2")?.category).toBe("negotiable");
+    expect(a.verdict).toBe("review");
+  });
+
+  it("added filler phrases make R2 fire", () => {
+    const input = { ...vague, justProcess: "Support the payment application" };
+    expect(assess(input).findings.some((f) => f.rule === "R2")).toBe(false);
+    const a = assess(input, DEFAULT_ACRONYMS, cfg({ lists: { ...DEFAULT_RULE_CONFIG.lists, genericProcess: [...DEFAULT_RULE_CONFIG.lists.genericProcess, "support the payment application"] } }));
+    expect(a.findings.some((f) => f.rule === "R2")).toBe(true);
+  });
+
+  it("peer words decide between R3 and R8", () => {
+    const input = { ...vague, justComm: "Handles the quarterly rotation schedule for settlements" };
+    expect(assess(input).findings.some((f) => f.rule === "R3")).toBe(true);
+    const a = assess(input, DEFAULT_ACRONYMS, cfg({ lists: { ...DEFAULT_RULE_CONFIG.lists, peerWords: [...DEFAULT_RULE_CONFIG.lists.peerWords, "rotation"] } }));
+    expect(a.findings.some((f) => f.rule === "R8")).toBe(true);
+  });
+
+  it("generic titles decide R10", () => {
+    const input = { ...vague, justRole: "Specialist" };
+    expect(assess(input).findings.some((f) => f.rule === "R10")).toBe(false);
+    const a = assess(input, DEFAULT_ACRONYMS, cfg({ lists: { ...DEFAULT_RULE_CONFIG.lists, genericRoles: ["specialist"] } }));
+    expect(a.findings.some((f) => f.rule === "R10")).toBe(true);
   });
 });

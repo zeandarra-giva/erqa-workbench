@@ -184,7 +184,7 @@ export default function IntakePage() {
                       </td>
                     );
                   };
-                  const v = assess({ justRole: r.JUST_ROLE, justProcess: r.JUST_PROCESS, justComm: r.JUST_COMM }, state.acronyms).verdict;
+                  const v = assess({ justRole: r.JUST_ROLE, justProcess: r.JUST_PROCESS, justComm: r.JUST_COMM }, state.acronyms, state.ruleConfig).verdict;
                   return (
                     <tr key={i} className={cn("border-b border-line last:border-0", dup && "bg-bad-soft/50 text-muted line-through decoration-bad/50")}>
                       <td className="px-3 py-2.5 font-mono whitespace-nowrap">{r["Signoff ID"]}{dup && <Pill tone="bad" className="ml-1.5 no-underline">duplicate</Pill>}</td>

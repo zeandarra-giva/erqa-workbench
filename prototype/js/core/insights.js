@@ -119,11 +119,11 @@ var Insights = (function () {
   }
 
   /** Compare the rules' suggestion with historical analyst decisions (synthetic history). */
-  function backtest(cases, allow) {
+  function backtest(cases, allow, config) {
     var hist = cases.filter(function (c) { return c.historicalChallenge !== undefined; });
     var tp = 0, fp = 0, fn = 0, tn = 0, review = 0;
     hist.forEach(function (c) {
-      var v = Rules.assess(c, allow).verdict;
+      var v = Rules.assess(c, allow, config).verdict;
       if (v === "review") review++;
       var predicted = v === "hard_stop";
       if (predicted && c.historicalChallenge) tp++;

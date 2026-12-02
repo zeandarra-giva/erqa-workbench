@@ -12,7 +12,7 @@ var Tour = (function () {
   function firstHardStop() {
     var s = Store.get();
     var c =
-      s.cases.find(function (x) { return x.stage === "to_assess" && Rules.assess(x, s.acronyms).verdict === "hard_stop"; }) ||
+      s.cases.find(function (x) { return x.stage === "to_assess" && Rules.assess(x, s.acronyms, s.ruleConfig).verdict === "hard_stop"; }) ||
       s.cases.find(function (x) { return x.stage === "to_assess"; }) ||
       s.cases[0];
     return "/cases/" + c.id;
@@ -45,7 +45,8 @@ var Tour = (function () {
     { chapter: "4 · Report", route: "/reports", target: "reports-log", title: "Every routing decision explained", body: "The routing log shows which rule sent each fail where, which is exactly what an auditor will ask." },
 
     { chapter: "Governance", route: "/rules", target: "rules-backtest", title: "Can we trust the rules?", body: "The back-test compares the pre-screen with past analyst decisions. On real data this would use the historical Challenge column. Here it runs on synthetic history, so the numbers only demonstrate the method." },
-    { chapter: "Governance", route: "/rules", target: "rules-try", title: "Try the ruleset yourself", body: "Type any justification and see which checks run and why. The list of accepted standard acronyms is editable." },
+    { chapter: "Governance", route: "/rules", target: "rules-matrix", title: "Tune the rules", body: "Switch a rule off or change its category. The back-test numbers update straight away and show the change against the original ruleset, so the team can see whether an edit helps before relying on it." },
+    { chapter: "Governance", route: "/rules", target: "rules-try", title: "Try the ruleset yourself", body: "Type any justification and see which checks run and why. The word lists below it (acronyms, filler phrases, peer words, generic titles) are editable, and every change is logged in the change history." },
 
     { chapter: "Wrap-up", route: "/", title: "That's the Workbench", body: "Fewer tools (7 places → 2), less manual work (intake, emails, deadlines, routing and evidence handled automatically) and more insight, with the analyst still making every decision. Next step: a pilot on one weekly sample." },
   ];

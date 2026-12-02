@@ -31,16 +31,16 @@ function QueueInner() {
     const ql = q.toLowerCase();
     return state.cases
       .filter((c) => (stage === "all" ? true : c.stage === stage))
-      .map((c) => ({ c, a: assess(c, state.acronyms) }))
+      .map((c) => ({ c, a: assess(c, state.acronyms, state.ruleConfig) }))
       .filter(({ a }) => verdict === "all" || a.verdict === verdict)
       .filter(({ c }) => !ql || [c.id, c.reviewer.name, c.worker.name, c.app, c.func, c.segment].some((s) => s.toLowerCase().includes(ql)))
       .sort((x, y) => Number(y.c.week === newWeek) - Number(x.c.week === newWeek) || y.c.week - x.c.week || ["hard_stop", "review", "clear"].indexOf(x.a.verdict) - ["hard_stop", "review", "clear"].indexOf(y.a.verdict));
-  }, [state.cases, state.acronyms, stage, verdict, q, newWeek]);
+  }, [state.cases, state.acronyms, state.ruleConfig, stage, verdict, q, newWeek]);
 
   const counts = useMemo(() => {
-    const base = state.cases.filter((c) => (stage === "all" ? true : c.stage === stage)).map((c) => assess(c, state.acronyms).verdict);
+    const base = state.cases.filter((c) => (stage === "all" ? true : c.stage === stage)).map((c) => assess(c, state.acronyms, state.ruleConfig).verdict);
     return { all: base.length, hard_stop: base.filter((v) => v === "hard_stop").length, review: base.filter((v) => v === "review").length, clear: base.filter((v) => v === "clear").length };
-  }, [state.cases, state.acronyms, stage]);
+  }, [state.cases, state.acronyms, state.ruleConfig, stage]);
 
   const selectable = rows.filter(({ c }) => c.stage === "to_assess");
   const selected = selectable.filter(({ c }) => sel.has(c.id));

@@ -39,13 +39,13 @@
     return '<td class="cell-fixed ' + extra + '" title="Was: ' + esc(raw || "empty") + '"><div class="strong">' + esc(fixed) + '</div><div class="was truncate">' + (raw ? esc(raw) : "empty") + "</div></td>";
   }
 
-  function table(acronyms) {
+  function table(acronyms, config) {
     var cleanedById = {};
     (ui.result ? ui.result.cases : []).forEach(function (c) { cleanedById[c.signoffId] = c; });
     var rows = ui.raw.map(function (r, i) {
       var dup = ui.raw.findIndex(function (x) { return x["Signoff ID"] === r["Signoff ID"]; }) !== i;
       var cleaned = ui.result && !dup ? cleanedById[r["Signoff ID"]] : null;
-      var v = Rules.assess({ justRole: r.JUST_ROLE, justProcess: r.JUST_PROCESS, justComm: r.JUST_COMM }, acronyms).verdict;
+      var v = Rules.assess({ justRole: r.JUST_ROLE, justProcess: r.JUST_PROCESS, justComm: r.JUST_COMM }, acronyms, config).verdict;
       return (
         '<tr class="' + (dup ? "row-dup" : "") + '">' +
         '<td class="mono nowrap">' + esc(r["Signoff ID"]) + (dup ? pill("bad", "duplicate", "ml-2 no-strike") : "") + "</td>" +
@@ -146,7 +146,7 @@
       : "";
 
     var body = ui.raw
-      ? legend() + table(s.acronyms)
+      ? legend() + table(s.acronyms, s.ruleConfig)
       : '<div class="waiting"><span class="tile-icon tile-icon-lg">' + icon("file-input", "muted") + "</span>" +
         '<p class="strong">Waiting for the next MSaaS extract</p>' +
         '<p class="small muted narrow-text">In production the drop is picked up automatically. Here you can import a realistic, messy synthetic extract to see the pipeline clean it.</p>' +

@@ -10,7 +10,67 @@ var Store = (function () {
   function initial() {
     var s = Seed.generate();
     s.acronyms = Rules.DEFAULT_ACRONYMS.slice();
+    s.ruleConfig = Rules.normalizeConfig();
+    s.ruleLog = [];
     return s;
+  }
+
+  var CAT_LABEL = { hard_stop: "Hard stop", negotiable: "Negotiable", acceptable: "Acceptable" };
+
+  function logRule(s, target, change) {
+    return [{ at: Dates.nowStamp(), actor: ME, target: target, change: change }].concat(s.ruleLog);
+  }
+
+  function setRule(s, a) {
+    var cfg = s.ruleConfig;
+    if (a.enabled !== undefined) {
+      var isOff = cfg.off.indexOf(a.id) !== -1;
+      if (isOff === !a.enabled) return s;
+      var off = a.enabled ? cfg.off.filter(function (x) { return x !== a.id; }) : cfg.off.concat([a.id]);
+      return Object.assign({}, s, { ruleConfig: Object.assign({}, cfg, { off: off }), ruleLog: logRule(s, a.id, a.enabled ? "Switched on" : "Switched off") });
+    }
+    if (a.category) {
+      var before = Rules.categoryOf(a.id, cfg);
+      if (before === a.category) return s;
+      var category = Object.assign({}, cfg.category);
+      if (a.category === Rules.RULE_BY_ID[a.id].category) delete category[a.id];
+      else category[a.id] = a.category;
+      return Object.assign({}, s, { ruleConfig: Object.assign({}, cfg, { category: category }), ruleLog: logRule(s, a.id, "Category: " + CAT_LABEL[before] + " → " + CAT_LABEL[a.category]) });
+    }
+    return s;
+  }
+
+  function quoteList(xs) {
+    return xs.map(function (x) { return "“" + x + "”"; }).join(", ");
+  }
+
+  function setList(s, key, items) {
+    var before = key === "acronyms" ? s.acronyms : s.ruleConfig.lists[key];
+    var added = items.filter(function (x) { return before.indexOf(x) === -1; });
+    var removed = before.filter(function (x) { return items.indexOf(x) === -1; });
+    if (!added.length && !removed.length) return s;
+    var defaults = Rules.DEFAULT_LISTS[key];
+    var isReset = items.length === defaults.length && items.every(function (x) { return defaults.indexOf(x) !== -1; });
+    var change = isReset && added.length + removed.length > 1
+      ? "Reset to the original list"
+      : [added.length ? "Added " + quoteList(added) : "", removed.length ? "Removed " + quoteList(removed) : ""].filter(Boolean).join("; ");
+    var name = Rules.WORD_LISTS.find(function (l) { return l.key === key; }).title;
+    var next;
+    if (key === "acronyms") next = Object.assign({}, s, { acronyms: items });
+    else {
+      var lists = Object.assign({}, s.ruleConfig.lists);
+      lists[key] = items;
+      next = Object.assign({}, s, { ruleConfig: Object.assign({}, s.ruleConfig, { lists: lists }) });
+    }
+    next.ruleLog = logRule(s, name, change);
+    return next;
+  }
+
+  function rulesUnchanged(s) {
+    var cfg = s.ruleConfig;
+    return !cfg.off.length && !Object.keys(cfg.category).length &&
+      JSON.stringify(cfg.lists) === JSON.stringify(Rules.DEFAULT_RULE_CONFIG.lists) &&
+      JSON.stringify(s.acronyms) === JSON.stringify(Rules.DEFAULT_ACRONYMS);
   }
 
   function clone(o) {
@@ -97,8 +157,13 @@ var Store = (function () {
           cases: s.cases.filter(function (c) { return c.week !== a.run.week; }).concat(a.cases),
           imports: s.imports.filter(function (i) { return i.week !== a.run.week; }).concat([a.run]),
         });
-      case "setAcronyms":
-        return Object.assign({}, s, { acronyms: a.acronyms });
+      case "setRule":
+        return setRule(s, a);
+      case "setList":
+        return setList(s, a.key, a.items);
+      case "resetRules":
+        if (rulesUnchanged(s)) return s;
+        return Object.assign({}, s, { acronyms: Rules.DEFAULT_ACRONYMS.slice(), ruleConfig: Rules.normalizeConfig(), ruleLog: logRule(s, "All rules", "Reset to the original ruleset") });
       case "reset":
         return initial();
       default:
@@ -117,7 +182,13 @@ var Store = (function () {
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        saved.acronyms = saved.acronyms || Rules.DEFAULT_ACRONYMS.slice();
+        saved.ruleConfig = Rules.normalizeConfig(saved.ruleConfig);
+        saved.ruleLog = saved.ruleLog || [];
+        return saved;
+      }
     } catch (e) {
       /* ignore */
     }

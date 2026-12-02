@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, MoreHorizontal, Search, ShieldAlert, Mail, Filter } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { slaOf } from "@/lib/insights";
-import { assess } from "@/lib/rules";
+import { assess, type RuleConfig } from "@/lib/rules";
 import { fmtShort, DEMO_TODAY, daysBetween } from "@/lib/dates";
 import type { CaseRecord } from "@/lib/types";
 import { Avatar, OutcomePill, PageTitle, Pill, SlaPill, VerdictPill, cn } from "@/components/ui";
@@ -16,9 +16,9 @@ type View = "all" | "overdue" | "today";
 const isJustSent = (c: CaseRecord) =>
   (c.stage === "challenged" && c.challengeSentAt === DEMO_TODAY) || (c.stage === "escalated" && c.escalationSentAt === DEMO_TODAY);
 
-function CaseCard({ c, acronyms }: { c: CaseRecord; acronyms: string[] }) {
+function CaseCard({ c, acronyms, config }: { c: CaseRecord; acronyms: string[]; config: RuleConfig }) {
   const s = slaOf(c);
-  const a = c.stage === "to_assess" ? assess(c, acronyms) : null;
+  const a = c.stage === "to_assess" ? assess(c, acronyms, config) : null;
   const due = s.due;
   return (
     <Link href={`/cases/${c.id}`} className="block rounded-2xl border border-line bg-surface p-4 transition-shadow hover:shadow-[0_4px_18px_-8px_rgba(0,0,0,0.18)]">
@@ -112,7 +112,7 @@ function BoardInner() {
               {col.overdue > 0 && <Pill tone="bad">{col.overdue} overdue</Pill>}
             </div>
             <div className="flex max-h-[calc(100vh-290px)] flex-col gap-2.5 overflow-y-auto scroll-thin pr-0.5">
-              {col.items.map((c) => <CaseCard key={c.id} c={c} acronyms={state.acronyms} />)}
+              {col.items.map((c) => <CaseCard key={c.id} c={c} acronyms={state.acronyms} config={state.ruleConfig} />)}
               {!col.items.length && <p className="px-3 py-6 text-center text-[13px] text-muted">No cases</p>}
             </div>
             {col.hint && <p className="mt-2 px-2 text-[11.5px] text-muted">{col.hint}</p>}

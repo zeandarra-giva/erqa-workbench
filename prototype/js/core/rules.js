@@ -55,8 +55,50 @@ var Rules = (function () {
   var MEANINGLESS = new Set(Array.from(EN_STOP).concat(["bau", "business", "usual", "daily", "responsibilities", "responsibility", "job", "requirement", "requirements", "needed", "work", "role", "function", "duties", "duty", "required", "hybrid", "worker", "for", "his", "her", "their", "carry", "out", "perform", "tasks", "task", "access", "needs", "need"]));
   var GENERIC_BP = ["bau", "business as usual", "daily responsibilities", "daily work", "job requirement", "needed for work", "needed for job", "needed for daily work", "required for role", "required for job", "hybrid worker", "job function"];
   var NON_EXPLANATIONS = ["small team", "only person who has it", "only person with", "everyone needs access", "everyone needs it", "everyone should have", "all team members need", "required for role", "needed for role"];
-  var PEER_SIGNALS = /\b(peer|peers|colleague|colleagues|direct reports?|other (team )?members|others in|no other|0 peers|zero peers|only one (on|in) (the|my) team|backup|back-up|covers?|coverage|out of office|ooo|leave|region|regional|specialist|speciali[sz]ed|speciali[sz]ation|dedicated|segregation|maker|checker|least privilege|assigned to support|unlike)\b/i;
+  var PEER_WORDS = ["peer", "peers", "colleague", "colleagues", "direct report", "direct reports", "other members", "other team members", "others in", "no other", "0 peers", "zero peers", "only one on the team", "only one in the team", "only one on my team", "only one in my team", "backup", "back-up", "cover", "covers", "coverage", "out of office", "ooo", "leave", "region", "regional", "specialist", "specialized", "specialised", "specialization", "specialisation", "dedicated", "segregation", "maker", "checker", "least privilege", "assigned to support", "unlike"];
   var GENERIC_ROLES = ["contractor", "analyst", "employee", "staff", "consultant", "associate", "user", "fte", "worker", "team member", "support"];
+
+  // ---------- editable settings ----------
+  var DEFAULT_RULE_CONFIG = { off: [], category: {}, lists: { genericProcess: GENERIC_BP, peerWords: PEER_WORDS, genericRoles: GENERIC_ROLES } };
+
+  var WORD_LISTS = [
+    { key: "acronyms", title: "Standard acronyms", sub: "Policy B: accepted in Role without explanation.", rules: ["R5", "R9", "R11"], placeholder: "Add acronym, e.g. VCG" },
+    { key: "genericProcess", title: "Generic filler", sub: "A Business Process made only of these phrases is too vague.", rules: ["R2"], placeholder: "Add phrase, e.g. as per role" },
+    { key: "peerWords", title: "Peer words", sub: "Words that show Low Commonality compares the worker with peers.", rules: ["R3", "R8"], placeholder: "Add word, e.g. rotation" },
+    { key: "genericRoles", title: "Generic titles", sub: "Broad job titles that need strong context to pass.", rules: ["R10"], placeholder: "Add title, e.g. specialist" },
+  ];
+
+  var DEFAULT_LISTS = { acronyms: DEFAULT_ACRONYMS, genericProcess: GENERIC_BP, peerWords: PEER_WORDS, genericRoles: GENERIC_ROLES };
+
+  function normalizeConfig(c) {
+    c = c || {};
+    return { off: c.off || [], category: c.category || {}, lists: Object.assign({}, DEFAULT_RULE_CONFIG.lists, c.lists || {}) };
+  }
+
+  function cleanListItem(key, v) {
+    return key === "acronyms" ? v.trim().toUpperCase() : norm(v);
+  }
+
+  function categoryOf(id, cfg) {
+    cfg = cfg || DEFAULT_RULE_CONFIG;
+    return cfg.category[id] || RULE_BY_ID[id].category;
+  }
+
+  function isEdited(id, cfg) {
+    return cfg.off.indexOf(id) !== -1 || (!!cfg.category[id] && cfg.category[id] !== RULE_BY_ID[id].category);
+  }
+
+  var peerCache = {};
+  function peerRegex(words) {
+    var key = words.join("|");
+    if (!peerCache[key]) {
+      var parts = words.map(function (w) { return w.trim(); }).filter(Boolean)
+        .sort(function (a, b) { return b.length - a.length; })
+        .map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+      peerCache[key] = parts.length ? new RegExp("\\b(" + parts.join("|") + ")\\b", "i") : /(?!)/;
+    }
+    return peerCache[key];
+  }
 
   function looksNonEnglish(text) {
     var t = tokens(text);
@@ -105,8 +147,12 @@ var Rules = (function () {
   }
 
   /** Run Steps 0–4 against one justification. Returns verdict + every finding with evidence. */
-  function assess(input, allowlist) {
+  function assess(input, allowlist, config) {
     var f = [];
+    var cfg = config || DEFAULT_RULE_CONFIG;
+    var genericBp = cfg.lists.genericProcess.map(norm).filter(Boolean);
+    var PEER_SIGNALS = peerRegex(cfg.lists.peerWords);
+    var genericRoles = cfg.lists.genericRoles.map(norm);
     var role = input.justRole || "", bp = input.justProcess || "", lc = input.justComm || "";
     var allow = new Set((allowlist || DEFAULT_ACRONYMS).map(function (a) {
       return a.toUpperCase();
@@ -119,12 +165,17 @@ var Rules = (function () {
     // Step 1 – business process
     var bpNorm = norm(bp);
     var bpMeaning = meaningfulWords(bp);
-    var genericHit = GENERIC_BP.find(function (g) {
-      return bpNorm.indexOf(g) !== -1;
+    var padded = " " + bpNorm + " ";
+    var genericHit = genericBp.find(function (g) {
+      return padded.indexOf(" " + g + " ") !== -1;
     });
+    // words left once the generic filler phrases are taken out
+    var residual = genericHit
+      ? meaningfulWords(genericBp.reduce(function (t, g) { return t.split(" " + g + " ").join(" "); }, padded))
+      : bpMeaning;
     if (!bpNorm) {
       f.push(finding("R2", 1, "Business Process", "hard_stop", "high", "Business Process is blank."));
-    } else if (bpMeaning.length < 3) {
+    } else if (residual.length < 3) {
       f.push(finding("R2", 1, "Business Process", "hard_stop", genericHit ? "high" : "medium", quote(bp) + " contains only generic filler" + (genericHit ? ' ("' + genericHit + '")' : "") + "; no concrete activity described."));
     } else if (!lang.nonEnglish) {
       f.push(finding("R7", 1, "Business Process", "acceptable", "medium", "Describes specific activity (" + bpMeaning.slice(0, 4).join(", ") + "…)."));
@@ -180,21 +231,25 @@ var Rules = (function () {
     } else if (unknownAcr.length && roleWordsNoAcr.length < 3) {
       if (contextStrong) f.push(finding("R11", 4, "Role", "negotiable", "medium", "Role " + quote(roleTrim) + " is an internal acronym (" + unknownAcr.join(", ") + ") but other fields give context. Analyst discretion."));
       else f.push(finding("R5", 4, "Role", "hard_stop", "medium", "Role " + quote(roleTrim) + " is an unexplained acronym (" + unknownAcr.join(", ") + ") with little context elsewhere."));
-    } else if (GENERIC_ROLES.indexOf(roleNorm) !== -1) {
+    } else if (genericRoles.indexOf(roleNorm) !== -1) {
       f.push(finding("R10", 4, "Role", "negotiable", "high", "Role " + quote(roleTrim) + " is generic" + (contextStrong ? "; other fields give strong context" : "") + ". Analyst discretion."));
     } else {
       f.push(finding("R9", 4, "Role", "acceptable", "medium", "Role " + quote(roleTrim) + " reads as a job function."));
     }
 
-    var hardStops = f.filter(function (x) {
+    // apply the team's settings: switched-off rules never flag, categories can be changed
+    var out = f
+      .filter(function (x) { return cfg.off.indexOf(x.rule) === -1; })
+      .map(function (x) { return cfg.category[x.rule] ? Object.assign({}, x, { category: cfg.category[x.rule] }) : x; });
+    var hardStops = out.filter(function (x) {
       return x.category === "hard_stop";
     });
-    var negotiables = f.filter(function (x) {
+    var negotiables = out.filter(function (x) {
       return x.category === "negotiable";
     });
     return {
       verdict: hardStops.length ? "hard_stop" : negotiables.length ? "review" : "clear",
-      findings: f.sort(function (a, b) {
+      findings: out.sort(function (a, b) {
         return a.step - b.step;
       }),
       hardStops: hardStops,
@@ -213,6 +268,13 @@ var Rules = (function () {
     RULE_BY_ID: RULE_BY_ID,
     STEPS: STEPS,
     DEFAULT_ACRONYMS: DEFAULT_ACRONYMS,
+    DEFAULT_RULE_CONFIG: DEFAULT_RULE_CONFIG,
+    DEFAULT_LISTS: DEFAULT_LISTS,
+    WORD_LISTS: WORD_LISTS,
+    normalizeConfig: normalizeConfig,
+    cleanListItem: cleanListItem,
+    categoryOf: categoryOf,
+    isEdited: isEdited,
     assess: assess,
     similarity: similarity,
     uniqueRuleIds: uniqueRuleIds,
