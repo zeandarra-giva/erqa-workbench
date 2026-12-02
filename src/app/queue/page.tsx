@@ -136,8 +136,12 @@ function QueueInner() {
             </thead>
             <tbody>
               {rows.map(({ c, a }) => (
-                <tr key={c.id} className="border-b border-line last:border-0 hover:bg-subtle/60">
-                  <td className="px-4 py-3">
+                <tr
+                  key={c.id}
+                  onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button, input, [data-no-nav]")) router.push(`/cases/${c.id}`); }}
+                  className="cursor-pointer border-b border-line last:border-0 hover:bg-subtle/60"
+                >
+                  <td className="px-4 py-3" data-no-nav>
                     {c.stage === "to_assess" && (
                       <input type="checkbox" aria-label={`Select ${c.id}`} checked={sel.has(c.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(c.id); else n.delete(c.id); setSel(n); }} />
                     )}

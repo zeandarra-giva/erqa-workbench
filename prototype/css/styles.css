@@ -1777,3 +1777,6 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ink); }
   .grid-case { grid-template-columns: minmax(0, 1fr) 400px; }
   .grid-rules { grid-template-columns: minmax(0, 1fr) 380px; }
 }
+
+/* clickable table rows */
+.row-link { cursor: pointer; }

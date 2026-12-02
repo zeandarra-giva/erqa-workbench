@@ -104,7 +104,7 @@
       if (!a.hardStops.length) chips = a.negotiables.length ? '<span class="muted tiny">Analyst judgment</span>' : '<span class="faint tiny">—</span>';
       var status = c.stage === "closed" ? UI.outcomePill(c) : c.stage === "to_assess" ? pill("neutral", "To assess") : UI.slaPill(c);
       return (
-        "<tr>" +
+        '<tr class="row-link" data-action="queue:open" data-id="' + c.id + '">' +
         '<td class="cell-check">' + (c.stage === "to_assess" ? '<input type="checkbox" aria-label="Select ' + c.id + '" data-change="queue:toggle" data-id="' + c.id + '"' + (ui.sel.has(c.id) ? " checked" : "") + ">" : "") + "</td>" +
         '<td><a class="strong hover-accent" href="#/cases/' + c.id + '">' + c.id + "</a>" + (c.week === f.newWeek ? pill("info", "New", "ml-2") : "") + '<div class="muted tiny">W' + c.week + " · " + esc(c.reviewType) + "</div></td>" +
         '<td><div class="strong">' + esc(c.app) + '</div><div class="mono muted tiny">' + esc(c.func) + "</div></td>" +
@@ -151,6 +151,11 @@
     var sel = selection(rows(filters(r)));
     ui.sel = el.checked ? new Set(sel.selectable.map(function (x) { return x.c.id; })) : new Set();
     App.render();
+  });
+  // whole row opens the case; clicks in the checkbox cell only select
+  App.on("click", "queue:open", function (el, e) {
+    if (e.target.closest(".cell-check")) return;
+    App.go("/cases/" + el.getAttribute("data-id"));
   });
   App.on("click", "queue:apply", function () {
     var sel = selection(rows(filters(App.route())));
